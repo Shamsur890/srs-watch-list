@@ -165,7 +165,18 @@ $('search').oninput=render;$('saved').onclick=()=>{only=!only;cat='All';$('searc
 </script>
 <script type="module">
 // Paste the public Firebase web app configuration here after creating your project.
-const firebaseConfig = null;
+const firebaseConfig = {apiKey:"AIzaSyDJZTDSMCXb0W2eEgqrWDks9ixlNkhT_Bw",authDomain:"srs-watch-list.firebaseapp.com",projectId:"srs-watch-list",storageBucket:"srs-watch-list.firebasestorage.app",messagingSenderId:"732877450322",appId:"1:732877450322:web:26a86f47d39e31dd92438b"};
+// Load the list saved from the admin page. If this fails, the built-in list stays.
+(async()=>{try{
+ const appMod=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js');
+ const fs=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-lite.js');
+ const app=appMod.getApps()[0]||appMod.initializeApp(firebaseConfig);
+ const snap=await fs.getDoc(fs.doc(fs.getFirestore(app),'titles','list'));
+ if(!snap.exists())return;
+ data.length=0;memberships.clear();
+ for(const t of snap.data().items){data.push([t.n,t.c,t.d,t.i,t.k]);memberships.set(norm(t.n),t.s||[])}
+ render();
+}catch(e){console.warn('Saved list not loaded',e)}})();
 const login=document.getElementById('login'), status=document.getElementById('authStatus');
 let auth, sdk;
 login.onclick=async()=>{
@@ -174,19 +185,11 @@ login.onclick=async()=>{
   if(!auth){
    const app=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js');
    sdk=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js');
-   auth=sdk.getAuth(app.initializeApp(firebaseConfig));
+   auth=sdk.getAuth(app.getApps()[0]||app.initializeApp(firebaseConfig));
    sdk.onAuthStateChanged(auth,u=>{login.textContent=u?'Sign out':'Sign in with Google';status.textContent=u?' Signed in as '+(u.displayName||'user'):''});
   }
   if(auth.currentUser)await sdk.signOut(auth);
   else await sdk.signInWithPopup(auth,new sdk.GoogleAuthProvider());
  }catch(e){status.textContent=' Sign-in failed. Check project setup and try again.'}
 };
-</script>
- <div style="text-align:center; padding:20px;">
-  <a href="https://www.instagram.com/shamsur.__rahman/"
-     target="_blank" rel="noopener noreferrer"
-     style="color:#80cfff;">
-    Instagram · @shamsur.__rahman
-  </a>
-</div>
-</body></html>
+</script></body></html>
