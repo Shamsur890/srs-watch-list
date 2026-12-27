@@ -1,12 +1,15 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>SRS Watch List Admin</title><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>SRS Watch List Admin</title><style>
 *{box-sizing:border-box}body{margin:0 auto;max-width:720px;padding:16px;background:#080d16;color:#edf5ff;font:16px/1.5 system-ui,sans-serif}
 h1{color:#65caff;font-size:1.5rem}button,input,select,textarea{font:inherit;color:inherit;background:#142438;border:1px solid #34506b;border-radius:8px;padding:9px 12px}
 button{cursor:pointer}input,select,textarea{width:100%;margin:4px 0}[hidden]{display:none!important}
 li{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #24384e;padding:8px 0}ul{list-style:none;padding:0}small{color:#9fb6cc}#msg{color:#80cfff}
+#preview{width:120px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;display:block}label{display:block;margin:8px 0}.check input{width:auto}#eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}li img,.ph{width:40px;height:60px;object-fit:cover;background:#142438;border-radius:4px;flex:none}li span.t{flex:1}#form{background:#111d2c;padding:14px;border-radius:12px;margin:12px 0}#msg{position:sticky;top:0;background:#080d16}
 </style></head><body><h1>SRS Watch List Admin</h1><button id="login">Sign in with Google</button><p id="msg" role="status"></p>
 <main id="panel" hidden><button id="import" hidden>Import my current list</button>
-<form id="form"><input id="name" placeholder="Title" required><select id="cat"></select><textarea id="desc" placeholder="Short description"></textarea><button id="save">Add title</button> <button type="button" id="cancel" hidden>Cancel</button></form>
-<input id="search" placeholder="Search your list"><small id="count"></small><ul id="list"></ul></main>
+<form id="form"><input id="name" placeholder="Title" required><select id="cat"></select><textarea id="desc" placeholder="Short description"></textarea>
+<input id="poster" type="url" placeholder="Poster image link (https://...)"><img id="preview" alt="Poster preview" hidden><small id="perr"></small>
+<label>Number of seasons<select id="seasons"></select></label><div id="eps"></div><button id="save">Add title</button> <button type="button" id="cancel" hidden>Cancel</button></form>
+<input id="search" placeholder="Search your list"><select id="filter"><option value="">All categories</option></select><label class="check"><input type="checkbox" id="noposter"> Only titles without my poster</label><button type="button" id="backup">Download backup</button> <small id="count"></small><ul id="list"></ul></main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
@@ -16,23 +19,34 @@ const OWNER='shamsurrahmanreal@gmail.com',seed=[{"n":"One Piece","c":"Classic","
 const $=id=>document.getElementById(id);let items=[],editing=null,busy=false;
 const say=t=>$('msg').textContent=t;
 const cats=[...new Set([...seed.map(t=>t.c),...seed.flatMap(t=>t.s),'Marvel movies','Marvel series','DC movies','DC series','Hollywood movies','Web series'])];
-for(const c of cats)$('cat').add(new Option(c,c));
-function reset(){editing=null;$('form').reset();$('save').textContent='Add title';$('cancel').hidden=true}
-function draw(){const q=$('search').value.toLowerCase();const rows=items.filter(t=>t.n.toLowerCase().includes(q));
- $('count').textContent=items.length+' titles'+(rows.length>50?', showing 50. Search to find more.':'');$('import').hidden=items.length>0;
- $('list').replaceChildren(...rows.slice(0,50).map(t=>{const li=document.createElement('li'),name=document.createElement('span'),box=document.createElement('span'),e=document.createElement('button'),x=document.createElement('button');
-  name.textContent=t.n+' ('+t.c+')';e.textContent='Edit';x.textContent='Delete';
-  e.onclick=()=>{editing=t;$('name').value=t.n;$('cat').value=t.c;$('desc').value=t.d;$('save').textContent='Save changes';$('cancel').hidden=false;scrollTo(0,0)};
+for(const c of cats){$('cat').add(new Option(c,c));$('filter').add(new Option(c,c))}
+$('seasons').add(new Option('Not set',0));for(let i=1;i<=40;i++)$('seasons').add(new Option(i,i));
+let more=50;
+function boxes(v){const old=v||[...$('eps').querySelectorAll('input')].map(i=>i.value);$('eps').replaceChildren(...Array.from({length:+$('seasons').value},(_,i)=>{const l=document.createElement('label'),x=document.createElement('input');x.type='number';x.min=0;x.placeholder='Episodes';x.value=old[i]||'';l.append('Season '+(i+1),x);return l}))}
+function preview(){const u=$('poster').value.trim();$('perr').textContent='';$('preview').hidden=!u;if(u)$('preview').src=u}
+$('preview').onerror=()=>{$('preview').hidden=true;$('perr').textContent='This link does not open as an image. Copy the image address, not the page address.'};
+$('seasons').onchange=()=>boxes();$('poster').onchange=preview;
+$('filter').onchange=$('noposter').onchange=()=>{more=50;draw()};
+$('backup').onclick=()=>{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(items,null,1)],{type:'application/json'}));l.download='srs-backup.json';l.click()};
+function reset(){editing=null;$('form').reset();boxes([]);preview();$('save').textContent='Add title';$('cancel').hidden=true}
+function draw(){const q=$('search').value.toLowerCase(),f=$('filter').value;const rows=items.filter(t=>t.n.toLowerCase().includes(q)&&(!f||t.c===f||t.s.includes(f))&&(!$('noposter').checked||!t.p));
+ $('count').textContent=rows.length+' of '+items.length+' titles';$('import').hidden=items.length>0;
+ $('list').replaceChildren(...rows.slice(0,more).map(t=>{const li=document.createElement('li'),pic=document.createElement(t.p?'img':'span'),name=document.createElement('span'),box=document.createElement('span'),e=document.createElement('button'),x=document.createElement('button');
+  if(t.p){pic.src=t.p;pic.alt='';pic.referrerPolicy='no-referrer'}else pic.className='ph';
+  name.className='t';name.textContent=t.n+' ('+t.c+')'+(t.e?.length?', seasons: '+t.e.length:'');e.textContent='Edit';x.textContent='Delete';
+  e.onclick=()=>{editing=t;$('name').value=t.n;$('cat').value=t.c;$('desc').value=t.d;$('poster').value=t.p||'';preview();$('seasons').value=t.e?.length||0;boxes(t.e||[]);$('save').textContent='Save changes';$('cancel').hidden=false;$('form').scrollIntoView()};
   let sure=false;x.onclick=async()=>{if(!sure){sure=true;x.textContent='Tap again to delete';return}if(await store(items.filter(i=>i!==t),'Deleted '+t.n))reset()};
-  box.append(e,' ',x);li.append(name,box);return li}))}
+  box.append(e,' ',x);li.append(pic,name,box);return li}));
+ if(rows.length>more){const b=document.createElement('button');b.textContent='Show more';b.onclick=()=>{more+=50;draw()};$('list').append(b)}}
 async function store(next,done){if(busy)return false;busy=true;say('Saving...');
  try{await setDoc(ref,{items:next});items=next;say(done);draw();return true}catch(e){say('Not saved: '+e.code+'. Check your Firestore rules.');return false}finally{busy=false}}
 $('form').onsubmit=async ev=>{ev.preventDefault();const n=$('name').value.trim(),c=$('cat').value,d=$('desc').value.trim();if(!n)return;
  if(items.some(t=>t!==editing&&t.n.toLowerCase()===n.toLowerCase()))return say('That title is already in your list.');
  const old=editing,extra=old?old.s.filter(s=>s!==old.c):[];
- const t={n,c,d,i:old?old.i:'🎬',k:old?old.k:'#496b91',s:[...new Set([c,...extra])]};
+ const p=$('poster').value.trim(),e=[...$('eps').querySelectorAll('input')].map(x=>+x.value||0);
+ const t={p,e,n,c,d,i:old?old.i:'🎬',k:old?old.k:'#496b91',s:[...new Set([c,...extra])]};
  if(await store(old?items.map(i=>i===old?t:i):[t,...items],'Saved '+n))reset()};
-$('cancel').onclick=reset;$('search').oninput=draw;$('import').onclick=()=>store(seed,'Imported your list.');
+$('cancel').onclick=reset;$('search').oninput=()=>{more=50;draw()};$('import').onclick=()=>store(seed,'Imported your list.');
 $('login').onclick=()=>auth.currentUser?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>say('Sign-in failed: '+e.code));
 onAuthStateChanged(auth,async u=>{const ok=u?.email===OWNER;$('login').textContent=u?'Sign out':'Sign in with Google';$('panel').hidden=true;reset();say(u&&!ok?'This account cannot edit the list.':'');
  if(!ok)return;try{const s=await getDoc(ref);items=s.exists()?s.data().items:[];$('panel').hidden=false;draw()}catch(e){say('Could not load the list: '+e.code+'. Reload to retry.')}});
